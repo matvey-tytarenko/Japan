@@ -1,0 +1,7 @@
+.env*
+*.zip
+test.js
+demo.js
+setup.js
+README.md
+qa.cjs
