@@ -57,3 +57,29 @@ test('запросы к Redis и Telegram с имитацией ответов',
  assert.equal(requests[5].chat_id,'123')
  assert.equal(results.length,0)
 })
+import {correction,parse} from './public/feedback.js'
+import {messages} from './public/tutor.js'
+test('Исправление времени, частиц и форм',()=>{
+ for(const [a,b] of [
+ ['昨日、映画を見ます。','昨日、映画を見ました。'],
+ ['昨日学校に行きません','昨日学校に行きませんでした。'],
+ ['寿司を好きです','寿司が好きです。'],
+ ['東京を行きます','東京に行きます。'],
+ ['楽しいでした','楽しかったです。'],
+ ['猫があります','猫がいます。'],
+ ['本がいます','本があります。']
+ ])assert.equal(correction(a)?.fix,b)
+ for(const s of ['昨日映画を見ました。','昨日から働いています。','私は寿司が好きです。'])assert.equal(correction(s),undefined)
+})
+test('Отделяет ответ от исправления',()=>{
+ assert.equal(parse('いいですね。\n寿司が好きですか？','私は寿司が好きです。').fix,'')
+ assert.equal(parse('はい。\n私は学生です。','私は学生ですた。').fix,'私は学生です。')
+ assert.equal(parse('はい。\nOK','昨日学校に行きます。').fix,'昨日学校に行きました。')
+})
+test('Диалог сохраняет недавний контекст',()=>{
+ const h=Array.from({length:20},(_,i)=>({role:i%2?'assistant':'user',content:String(i)}))
+ const context=messages(h,'続けてください')
+ assert.equal(context.length,8)
+ assert.equal(context[1].content,'14')
+ assert.equal(context.at(-1).content,'続けてください')
+})

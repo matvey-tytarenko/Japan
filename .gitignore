@@ -3,3 +3,7 @@
 .vercel
 node_modules
 *.zip
+public/engine.js
+public/wllama.wasm
+public/wllama-license.txt
+public/parallel.wasm

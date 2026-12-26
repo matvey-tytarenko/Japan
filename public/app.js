@@ -1,4 +1,6 @@
 import {lessons,check} from './course.js'
+import {openTalk} from './talk.js'
+let leaveTalk
 const $=id=>document.getElementById(id)
 const tg=window.Telegram?.WebApp, initData=tg?.initData
 const view=$('view'),status=$('status'),toggle=$('toggle')
@@ -40,11 +42,15 @@ function stop(){
  window.speechSynthesis?.cancel()
 }
 function home(){
+ leaveTalk?.()
+ leaveTalk=null
  stop()
  const n=state.done.length
  view.innerHTML=`<article><small>日本語　/　Начальный уровень</small><h1>Говорим по-японски</h1>Пройдено ситуаций · ${n} из ${lessons.length}<progress value="${n}" max="${lessons.length}"></progress></article>`+
+ '<button id="talk" class="line"><span>話</span><strong>Свободный разговор<small>Юи · голос и разбор ошибок</small></strong>→</button>'+
  lessons.map(([title,j],i)=>`<button class="card line"><span>${j}</span><strong>${title}</strong>${state.done.includes(String(i))?'✓':'→'}</button>`).join('')
- view.querySelectorAll('button').forEach((el,i)=>el.onclick=()=>{sync();practice(i)})
+ $('talk').onclick=()=>{stop();sync();leaveTalk=openTalk(view,sync)}
+ view.querySelectorAll('.card').forEach((el,i)=>el.onclick=()=>{sync();practice(i)})
 }
 $('home').onclick=home
 function say(text){
