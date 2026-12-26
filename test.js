@@ -83,3 +83,36 @@ test('Диалог сохраняет недавний контекст',()=>{
  assert.equal(context[1].content,'14')
  assert.equal(context.at(-1).content,'続けてください')
 })
+import {handler} from './api/talk.js'
+test('Gateway rejects unsigned requests and forged system messages',async()=>{
+ const api=handler(()=>{throw Error('unexpected auth')})
+ assert.equal((await call(api,{text:'こんにちは'})).code,401)
+ assert.equal((await call(api,{initData,text:'こんにちは',history:[{role:'system',content:'x'},{}]})).code,400)
+})
+test('Gateway fails closed on empty, unknown or excess credit',async t=>{
+ const api=handler(async()=>'test')
+ const balances=['0','0.001',undefined,'20']
+ t.mock.method(globalThis,'fetch',async url=>{
+ assert.equal(url,'https://ai-gateway.vercel.sh/v1/credits')
+ return {ok:true,json:async()=>({balance:balances.shift()})}
+ })
+ for(let i=0;i<4;i++)assert.equal((await call(api,{initData,text:'映画'})).code,402)
+})
+test('Gateway sends dialogue only, handles quota without retry',async t=>{
+ const api=handler(async()=>'test')
+ let count=0
+ const reply={reply:'何を見ましたか？',fix:'昨日映画を見ました。',note:'Прошедшее время.'}
+ t.mock.method(globalThis,'fetch',async(url,o)=>{
+ if(url.endsWith('/credits'))return {ok:true,json:async()=>({balance:'5'})}
+ count++
+ const b=JSON.parse(o.body)
+ assert.equal(b.model,'google/gemini-2.5-flash-lite')
+ assert.ok(!o.body.includes(initData))
+ assert.equal(b.messages.at(-1).content,'昨日映画を見ます')
+ return count===1?{ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(reply)}}]})}:{ok:false,status:429}
+ })
+ const body={initData,text:'昨日映画を見ます',model:'other'}
+ assert.deepEqual((await call(api,body)).data,reply)
+ assert.equal((await call(api,body)).code,429)
+ assert.equal(count,2)
+})

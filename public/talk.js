@@ -2,15 +2,22 @@ import {prepare,answer} from './tutor.js'
 const Speech=window.SpeechRecognition||window.webkitSpeechRecognition
 const greeting='こんにちは！ユイです。今日は何をしましたか？'
 export function openTalk(view,sync){
+ const initData=window.Telegram?.WebApp?.initData
+ let cloud=false
  const $=id=>view.querySelector('#'+id)
  const history=[]
  let mic,job,closed=false,voice=0
  view.innerHTML=`<article><small>会話　/　Свободная практика</small><h1>Поговорим с Юи</h1>
  <p>Выбирай любую тему. Юи ответит на японском и предложит исправления. ИИ может ошибаться.</p></article>
- <section id="intro"><h2>ИИ на твоём устройстве</h2>
+ <div id="intro"><section><h2>В облаке · без скачивания</h2>
+ <p>Vercel AI Gateway и Google получат текст фразы и до шести предыдущих реплик. Не сообщай личные данные. Действует общая бесплатная квота.</p>
+ <button class="go" id="cloud">Начать в облаке</button>
+ <small id="telegramHint" hidden>Открой «Практику» в Telegram через @jjapan_learning_bot.</small></section>
+ <section><h2>ИИ на твоём устройстве</h2>
  <p>Qwen 1.5B · первая загрузка ≈ 1,1 ГБ. Лучше по Wi-Fi. Нужно несколько ГБ свободной памяти. Браузер может удалить кеш модели.</p>
  <p>Текст беседы остаётся здесь. Голосовой ввод может отправлять звук сервису распознавания браузера. Проверяется текст, а не произношение.</p>
- <button class="go" id="startTalk">Начать разговор</button> <progress hidden id="load" max="100"></progress></section>
+ <button class="go" id="startTalk">Запустить локально</button> <progress hidden id="load" max="100"></progress></section></div>
+ <small id="mode"></small>
  <div id="chat" hidden><div class="line"><label><input id="sound" type="checkbox" checked> Озвучка</label><button id="reset">Новая беседа</button></div>
  <div id="thread"></div>
  <div class="composer"><form><input id="phrase" placeholder="Напиши по-японски" aria-label="Реплика" required autocomplete="off"><button class="go" id="send">Отправить</button></form>
@@ -124,7 +131,7 @@ export function openTalk(view,sync){
  status('Юи обдумывает ответ…')
  sync()
  try{
- const a=await answer(history,text,c.signal,s=>{if(!c.signal.aborted)other.firstChild.textContent=s})
+ const a=cloud?await remote(text,c.signal):await answer(history,text,c.signal,s=>{if(!c.signal.aborted)other.firstChild.textContent=s})
  if(closed)return
  if(c.signal.aborted||!a.reply)throw Error()
  history.push({role:'user',content:text},{role:'assistant',content:a.reply})
@@ -134,15 +141,32 @@ export function openTalk(view,sync){
  busy(false)
  $('phrase').scrollIntoView({block:'nearest'})
  if(sound.checked)play(a.reply,true)
- }catch{
+ }catch(error){
  if(closed)return
  own.remove();other.remove()
  input.value=text
  auto.checked=false
  busy(false)
- status(c.signal.aborted?'Ответ остановлен.':'Не удалось ответить. Попробуй короче или начни новую беседу.')
+ status(c.signal.aborted?'Ответ остановлен.':error.userMessage||'Не удалось ответить. Попробуй короче или начни новую беседу.')
  }finally{job=null}
  }
+ async function remote(text,signal){
+ const r=await fetch('/api/talk',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({initData,text,history})})
+ if(r.ok)return r.json()
+ const messages={400:'Сократи фразу до 500 символов.',401:'Открой приложение заново в Telegram.',402:'Бесплатный кредит недоступен. Можно продолжить в локальном режиме через «Все уроки».',429:'Слишком много запросов. Подожди немного.'}
+ throw Object.assign(Error(),{userMessage:messages[r.status]||'Облако временно недоступно. Через «Все уроки» можно выбрать локальный режим.'})
+ }
+ $('cloud').hidden=!initData
+ $('telegramHint').hidden=!!initData
+ function begin(){
+ $('intro').hidden=true
+ $('chat').hidden=false
+ $('mode').textContent=cloud?'Облако · Vercel AI Gateway':'На устройстве · Qwen'
+ job=null
+ reset()
+ if(sound.checked)play(greeting)
+ }
+ $('cloud').onclick=()=>{if(!job&&initData){cloud=true;begin()}}
  $('startTalk').onclick=async()=>{
  if(job)return
  const c=job=new AbortController()
@@ -153,11 +177,7 @@ export function openTalk(view,sync){
  try{
  await prepare(n=>{if(!c.signal.aborted){$('load').value=n;status(n>=100?'Запускаю модель…':'Загрузка · '+n+'%')}},c.signal)
  if(closed||c.signal.aborted)throw Error()
- $('intro').hidden=true
- $('chat').hidden=false
- job=null
- reset()
- if(sound.checked)play(greeting)
+ begin()
  }catch{
  if(closed)return
  $('startTalk').disabled=false
